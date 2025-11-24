@@ -69,9 +69,9 @@ interface GalleryItem {
 // --- ASSETS ---
 const IMAGES = {
   hero1: "/img/back.jpg",
-  hero2: "/img/8.jpg",
-  hero3: "/img/award.jpg",
-  hero4: "/img/1.JPG",
+  hero2: "/img/6.jpg",
+  hero3: "/img/devi2.jpg",
+  hero4: "/img/tridhara.jpg",
   
   kathak: "/img/6.JPG",
   semi: "/img/SEMI.webp",
@@ -312,7 +312,16 @@ export default function Page() {
   const [adminPass, setAdminPass] = useState('');
   const [activeAdminTab, setActiveAdminTab] = useState<'gallery' | 'classes' | 'shows' | 'upcoming' | 'vlogs'>('gallery');
   const [newImgUrl, setNewImgUrl] = useState('');
-  const [newItem, setNewItem] = useState({ title: '', desc: '', img: '', date: '', location: '', videoUrl: '', type: 'link' });
+  // Fixed Type: Explicitly type 'type' to match VlogItem requirements
+  const [newItem, setNewItem] = useState<{
+    title: string;
+    desc: string;
+    img: string;
+    date: string;
+    location: string;
+    videoUrl: string;
+    type: 'link' | 'local';
+  }>({ title: '', desc: '', img: '', date: '', location: '', videoUrl: '', type: 'link' });
 
   // Firebase Instances
   const [auth, setAuth] = useState<Auth | null>(null);
