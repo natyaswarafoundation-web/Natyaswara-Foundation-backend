@@ -1,6 +1,6 @@
 "use client";
 import React, { useState, useEffect, useRef, FormEvent } from 'react';
-import { Menu, X, Phone, Mail, MapPin, Instagram, Facebook, Send, CheckCircle, Loader2, ChevronLeft, ChevronRight, Ticket, Lock, Trash2, Plus, AlertTriangle, Info, Database, Calendar } from 'lucide-react';
+import { Menu, X, Phone, Mail, MapPin, Instagram, Facebook, Send, CheckCircle, Loader2, ChevronLeft, ChevronRight, Ticket, Lock, Trash2, Plus, AlertTriangle, Info, Database, Calendar, PlayCircle, Video } from 'lucide-react';
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth, signInAnonymously, onAuthStateChanged, User, Auth } from 'firebase/auth';
 import { getFirestore, collection, addDoc, deleteDoc, doc, onSnapshot, writeBatch, Firestore } from 'firebase/firestore';
@@ -53,6 +53,14 @@ interface UpcomingEventItem {
   desc: string;
 }
 
+interface VlogItem {
+  id?: string;
+  title: string;
+  videoUrl: string; // URL for iframe or video source
+  type: 'link' | 'local'; // 'link' for YouTube/Vimeo, 'local' for direct file path
+  thumbnail?: string;
+}
+
 interface GalleryItem {
   id?: string;
   img: string;
@@ -100,8 +108,10 @@ const INITIAL_SHOWS = [
   { id: 's3', title: "TRIDHARA", img: IMAGES.prod3, desc: "Tridhara brings together three powerful feminine energies that shaped Krishna’s world." }
 ];
 
-// UPDATED: Empty list by default. Section will be hidden until you add an event in Admin.
 const INITIAL_UPCOMING: UpcomingEventItem[] = [];
+
+// Default empty vlogs list
+const INITIAL_VLOGS: VlogItem[] = [];
 
 const INITIAL_GALLERY_LIST = [
   IMAGES.gallery1, IMAGES.gallery2, IMAGES.gallery3, IMAGES.gallery4,
@@ -289,6 +299,7 @@ export default function Page() {
   const [classesData, setClassesData] = useState<ClassItem[]>(INITIAL_CLASSES);
   const [showsData, setShowsData] = useState<ShowItem[]>(INITIAL_SHOWS);
   const [upcomingData, setUpcomingData] = useState<UpcomingEventItem[]>(INITIAL_UPCOMING);
+  const [vlogsData, setVlogsData] = useState<VlogItem[]>(INITIAL_VLOGS);
   
   // Forms
   const [contactForm, setContactForm] = useState({ name: '', email: '', message: '' });
@@ -299,9 +310,9 @@ export default function Page() {
   // Admin State
   const [isAdminMode, setIsAdminMode] = useState(false);
   const [adminPass, setAdminPass] = useState('');
-  const [activeAdminTab, setActiveAdminTab] = useState<'gallery' | 'classes' | 'shows' | 'upcoming'>('gallery');
+  const [activeAdminTab, setActiveAdminTab] = useState<'gallery' | 'classes' | 'shows' | 'upcoming' | 'vlogs'>('gallery');
   const [newImgUrl, setNewImgUrl] = useState('');
-  const [newItem, setNewItem] = useState({ title: '', desc: '', img: '', date: '', location: '' });
+  const [newItem, setNewItem] = useState({ title: '', desc: '', img: '', date: '', location: '', videoUrl: '', type: 'link' });
 
   // Firebase Instances
   const [auth, setAuth] = useState<Auth | null>(null);
@@ -358,6 +369,7 @@ export default function Page() {
     const classesRef = collection(db, 'artifacts', appId, 'public', 'data', 'classes');
     const showsRef = collection(db, 'artifacts', appId, 'public', 'data', 'shows');
     const upcomingRef = collection(db, 'artifacts', appId, 'public', 'data', 'upcoming');
+    const vlogsRef = collection(db, 'artifacts', appId, 'public', 'data', 'vlogs');
 
     // Helper to log specific permission errors without crashing
     const handleSnapshotError = (err: any) => {
@@ -371,6 +383,7 @@ export default function Page() {
         setGalleryData(snapshot.docs.map(d => ({ ...d.data(), id: d.id } as GalleryItem)));
       } else {
         const batch = writeBatch(db);
+        // Strip 'id' from seed data so we rely on auto-generated IDs
         INITIAL_GALLERY_LIST.forEach(({ id, ...data }) => { const docRef = doc(galleryRef); batch.set(docRef, data); });
         batch.commit().catch(() => setIsDemoMode(true));
       }
@@ -405,7 +418,15 @@ export default function Page() {
       }
     }, handleSnapshotError);
 
-    return () => { unsubGallery(); unsubClasses(); unsubShows(); unsubUpcoming(); };
+    const unsubVlogs = onSnapshot(vlogsRef, (snapshot) => {
+      if (!snapshot.empty) {
+        setVlogsData(snapshot.docs.map(d => ({ ...d.data(), id: d.id } as VlogItem)));
+      } else {
+        setVlogsData([]);
+      }
+    }, handleSnapshotError);
+
+    return () => { unsubGallery(); unsubClasses(); unsubShows(); unsubUpcoming(); unsubVlogs(); };
   }, [db, user, isDemoMode]);
 
   // --- HANDLERS ---
@@ -449,12 +470,14 @@ export default function Page() {
           if(collectionName === 'classes') setClassesData(classesData.filter(item => item.id !== id));
           if(collectionName === 'shows') setShowsData(showsData.filter(item => item.id !== id));
           if(collectionName === 'upcoming') setUpcomingData(upcomingData.filter(item => item.id !== id));
+          if(collectionName === 'vlogs') setVlogsData(vlogsData.filter(item => item.id !== id));
         }
       } else {
         if(collectionName === 'gallery') setGalleryData(galleryData.filter(item => item.id !== id));
         if(collectionName === 'classes') setClassesData(classesData.filter(item => item.id !== id));
         if(collectionName === 'shows') setShowsData(showsData.filter(item => item.id !== id));
         if(collectionName === 'upcoming') setUpcomingData(upcomingData.filter(item => item.id !== id));
+        if(collectionName === 'vlogs') setVlogsData(vlogsData.filter(item => item.id !== id));
       }
     }
   };
@@ -469,14 +492,16 @@ export default function Page() {
         if(collectionName === 'classes') setClassesData([...classesData, newItemWithId]);
         if(collectionName === 'shows') setShowsData([...showsData, newItemWithId]);
         if(collectionName === 'upcoming') setUpcomingData([...upcomingData, newItemWithId]);
+        if(collectionName === 'vlogs') setVlogsData([...vlogsData, newItemWithId]);
       }
     } else {
       const newItemWithId = { ...newItem, id: Date.now().toString() };
       if(collectionName === 'classes') setClassesData([...classesData, newItemWithId]);
       if(collectionName === 'shows') setShowsData([...showsData, newItemWithId]);
       if(collectionName === 'upcoming') setUpcomingData([...upcomingData, newItemWithId]);
+      if(collectionName === 'vlogs') setVlogsData([...vlogsData, newItemWithId]);
     }
-    setNewItem({ title: '', desc: '', img: '', date: '', location: '' });
+    setNewItem({ title: '', desc: '', img: '', date: '', location: '', videoUrl: '', type: 'link' });
   };
 
   // --- EMAIL SUBMISSIONS ---
@@ -681,6 +706,50 @@ export default function Page() {
           </div>
         </AnimatedSection>
       </section>
+      
+      {/* VLOGS SECTION (Dynamic) */}
+      {vlogsData.length > 0 && (
+        <section id="vlogs" className="section container">
+          <AnimatedSection>
+            <h2 className="section-title">Vlogs & Videos</h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {vlogsData.map((vlog, idx) => (
+                <div key={vlog.id || idx} className="glass-card group">
+                  <div className="w-full h-56 bg-black relative overflow-hidden">
+                    {vlog.type === 'link' && vlog.videoUrl.includes('youtube') ? (
+                       // Simple YouTube Embed Handling
+                       <iframe 
+                         src={vlog.videoUrl.replace('watch?v=', 'embed/')} 
+                         className="w-full h-full" 
+                         frameBorder="0" 
+                         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" 
+                         allowFullScreen
+                       ></iframe>
+                    ) : vlog.type === 'local' ? (
+                        // Local Video
+                        <video controls className="w-full h-full object-cover">
+                           <source src={vlog.videoUrl} type="video/mp4" />
+                           Your browser does not support the video tag.
+                        </video>
+                    ) : (
+                        // Fallback for other links or if type isn't set
+                        <div className="w-full h-full flex items-center justify-center bg-slate-900">
+                           <a href={vlog.videoUrl} target="_blank" rel="noreferrer" className="flex flex-col items-center gap-2 text-yellow-500 hover:text-white">
+                             <PlayCircle size={48} />
+                             <span className="text-sm underline">Watch Video</span>
+                           </a>
+                        </div>
+                    )}
+                  </div>
+                  <div className="p-4">
+                    <h3 className="text-lg font-bold text-white truncate">{vlog.title}</h3>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </AnimatedSection>
+        </section>
+      )}
 
       {/* ABOUT FOUNDERS */}
       <section id="about" className="section container">
@@ -786,7 +855,7 @@ export default function Page() {
           </div>
         )}
         <div className="flex gap-4 mb-6 border-b border-white/10 overflow-x-auto">
-          {['gallery', 'classes', 'shows', 'upcoming'].map(tab => (
+          {['gallery', 'classes', 'shows', 'upcoming', 'vlogs'].map(tab => (
             <button key={tab} onClick={() => setActiveAdminTab(tab as any)} className={`admin-tab capitalize ${activeAdminTab === tab ? 'active' : ''}`}>{tab}</button>
           ))}
         </div>
@@ -883,6 +952,45 @@ export default function Page() {
                     </div>
                   </div>
                   <button onClick={() => handleDelete('upcoming', item.id)} className="text-red-500 hover:text-red-400 p-2"><Trash2 size={18}/></button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* VLOGS MANAGER (New Tab) */}
+        {activeAdminTab === 'vlogs' && (
+          <div className="space-y-6">
+            <form onSubmit={(e) => handleAddItem('vlogs', e)} className="bg-white/5 p-6 rounded-xl border border-white/10 grid grid-cols-1 gap-4">
+              <div><h4 className="text-lg text-white mb-2 font-semibold">Add New Vlog</h4></div>
+              <FloatingInput label="Video Title" name="title" value={newItem.title} onChange={(e) => setNewItem({...newItem, title: e.target.value})} />
+              
+              <div className="flex gap-2 mb-4">
+                <button type="button" onClick={() => setNewItem({...newItem, type: 'link'})} className={`flex-1 py-2 rounded text-sm ${newItem.type === 'link' ? 'bg-yellow-500 text-black' : 'bg-white/10 text-white'}`}>YouTube Link</button>
+                <button type="button" onClick={() => setNewItem({...newItem, type: 'local'})} className={`flex-1 py-2 rounded text-sm ${newItem.type === 'local' ? 'bg-yellow-500 text-black' : 'bg-white/10 text-white'}`}>Local File Path</button>
+              </div>
+
+              <FloatingInput 
+                 label={newItem.type === 'link' ? "YouTube URL (e.g. https://youtu.be/...)" : "Local Path (e.g. /videos/myvlog.mp4)"} 
+                 name="videoUrl" 
+                 value={newItem.videoUrl} 
+                 onChange={(e) => setNewItem({...newItem, videoUrl: e.target.value})} 
+              />
+              
+              <button type="submit" className="btn btn-primary w-full">Add Vlog</button>
+            </form>
+
+            <div className="space-y-2">
+              {vlogsData.map((item) => (
+                <div key={item.id} className="item-row justify-between">
+                  <div className="flex items-center gap-4">
+                    <div className="w-10 h-10 bg-slate-800 rounded flex items-center justify-center text-yellow-500"><Video size={20} /></div>
+                    <div>
+                       <h5 className="text-white font-bold">{item.title}</h5>
+                       <p className="text-xs text-slate-400 max-w-xs truncate">{item.videoUrl}</p>
+                    </div>
+                  </div>
+                  <button onClick={() => handleDelete('vlogs', item.id)} className="text-red-500 hover:text-red-400 p-2"><Trash2 size={18}/></button>
                 </div>
               ))}
             </div>
